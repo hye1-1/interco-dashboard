@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>내부거래 대시보드 v.1.1</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'Malgun Gothic','맑은 고딕',sans-serif;background:#f0f2f5;color:#1a1d23;min-height:100vh;}
+
+    /* ── 헤더 ── */
+    header{background:linear-gradient(135deg,#1e3a5f 0%,#2d6aad 100%);color:#fff;padding:20px 32px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.25);}
+    header h1{font-size:1.45rem;font-weight:700;letter-spacing:-.3px;}
+    header .meta{font-size:.82rem;opacity:.75;margin-top:4px;}
+    .header-right{display:flex;align-items:center;gap:10px;}
+    .badge{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:6px 16px;font-size:.85rem;font-weight:600;white-space:nowrap;}
+    .refresh-status{font-size:.75rem;padding:3px 10px;border-radius:12px;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .refresh-status.ok     {background:rgba(22,163,74,.3);color:#bbf7d0;}
+    .refresh-status.warn   {background:rgba(234,179,8,.3);color:#fef08a;}
+    .refresh-status.error  {background:rgba(220,38,38,.3);color:#fecaca;}
+    .refresh-status.loading{background:rgba(255,255,255,.15);color:#fff;}
+    #refreshBtn{background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.4);border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;transition:background .2s,transform .1s;flex-shrink:0;}
+    #refreshBtn:hover:not(:disabled){background:rgba(255,255,255,.32);}
+    #refreshBtn:active{transform:scale(.92);}
+    #refreshBtn:disabled{opacity:.45;cursor:not-allowed;}
+    #refreshBtn svg{display:block;}
+    @keyframes spin{to{transform:rotate(360deg);}}
+    #refreshBtn.spinning svg{animation:spin .7s linear infinite;}
+
+    /* ── 레이아웃 ── */
+    main{padding:24px 32px;max-width:1400px;margin:0 auto;}
+
+    /* ── KPI ── */
+    .kpi-section{margin-bottom:20px;}
+    .kpi-section+.kpi-section{margin-top:4px;}
+    .kpi-section-label{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:10px;}
+    .kpi-section-label .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+    .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+    .kpi-card{background:#fff;border-radius:12px;padding:18px 22px;box-shadow:0 1px 4px rgba(0,0,0,.08);border-top:4px solid;position:relative;overflow:hidden;}
+    .kpi-card::after{content:'';position:absolute;right:-18px;top:-18px;width:80px;height:80px;border-radius:50%;opacity:.06;background:currentColor;}
+    .kpi-card.pl-blue {border-color:#2d6aad;color:#2d6aad;}
+    .kpi-card.pl-green{border-color:#16a34a;color:#16a34a;}
+    .kpi-card.pl-amber{border-color:#d97706;color:#d97706;}
+    .kpi-card.dh-orange{border-color:#e97316;color:#e97316;}
+    .kpi-card.dh-teal  {border-color:#0d9488;color:#0d9488;}
+    .kpi-card .label{font-size:.75rem;font-weight:600;opacity:.65;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;}
+    .kpi-card .value{font-size:1.85rem;font-weight:700;line-height:1;color:#1a1d23;}
+    .kpi-card .unit{font-size:.85rem;font-weight:400;margin-left:3px;color:#555;}
+    .kpi-card .sub{font-size:.75rem;color:#777;margin-top:5px;}
+    .kpi-card .pill{display:inline-block;margin-top:7px;padding:2px 10px;border-radius:20px;font-size:.8rem;font-weight:700;}
+    .pill.up  {background:#dcfce7;color:#16a34a;}
+    .pill.down{background:#fee2e2;color:#dc2626;}
+
+    /* ── 차트 ── */
+    .chart-grid{display:grid;gap:20px;}
+    .chart-row-full{grid-template-columns:1fr;}
+    .chart-row-half{grid-template-columns:1fr 1fr;}
+    .chart-card{background:#fff;border-radius:12px;padding:22px 24px;box-shadow:0 1px 4px rgba(0,0,0,.08);}
+    .chart-card h2{font-size:.95rem;font-weight:700;color:#1a1d23;margin-bottom:4px;}
+    .chart-sub{font-size:.78rem;color:#888;margin-bottom:16px;}
+    .chart-wrapper{position:relative;}
+    .note{font-size:.75rem;color:#999;margin-top:14px;text-align:right;}
+
+    /* ── 분석 ── */
+    .analysis-section{margin-top:24px;background:#fff;border-radius:14px;padding:24px 28px 28px;box-shadow:0 1px 4px rgba(0,0,0,.08);}
+    .analysis-header{display:flex;align-items:center;gap:10px;margin-bottom:18px;padding-bottom:14px;border-bottom:2px solid #f0f2f5;}
+    .analysis-icon{font-size:1.3rem;}
+    .analysis-header h2{font-size:1rem;font-weight:700;color:#1a1d23;}
+    .analysis-date{margin-left:auto;font-size:.75rem;color:#999;}
+    .analysis-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;}
+    .analysis-card{background:#f8f9fb;border-radius:10px;padding:16px 18px;border-left:4px solid #cbd5e1;}
+    .analysis-card.highlight{border-left-color:#2d6aad;background:#eff6ff;}
+    .analysis-card.action   {border-left-color:#d97706;background:#fffbeb;}
+    .ac-label{font-size:.75rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px;}
+    .analysis-card.highlight .ac-label{color:#1e4d8c;}
+    .analysis-card.action    .ac-label{color:#92400e;}
+    .analysis-card p{font-size:.82rem;line-height:1.65;color:#374151;}
+    .analysis-card strong{color:#1a1d23;font-weight:700;}
+    .analysis-card ul{list-style:none;display:flex;flex-direction:column;gap:6px;}
+    .analysis-card ul li{font-size:.82rem;line-height:1.5;color:#374151;padding-left:14px;position:relative;}
+    .analysis-card ul li::before{content:'▸';position:absolute;left:0;color:#d97706;font-size:.7rem;top:2px;}
+
+    /* ── 반응형 ── */
+    @media(max-width:1100px){.analysis-grid{grid-template-columns:1fr 1fr;}}
+    @media(max-width:900px){.kpi-row{grid-template-columns:1fr 1fr;}.chart-row-half{grid-template-columns:1fr;}}
+    @media(max-width:700px){.analysis-grid{grid-template-columns:1fr;}}
+    @media(max-width:560px){main{padding:16px;}.kpi-row{grid-template-columns:1fr;}header{flex-direction:column;align-items:flex-start;gap:10px;}}
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>내부거래 모니터링 대시보드</h1>
+    <div class="meta" id="headerMeta">Interco Matching File · 2026년 5월 기준 (PL 내부거래 + WW-DH 거래)</div>
+  </div>
+  <div class="header-right">
+    <span class="refresh-status" id="refreshStatus"></span>
+    <div class="badge" id="headerBadge">기준일: 2026.05 v.1.1</div>
+    <button id="refreshBtn" title="폴더에서 최신 파일 불러오기" onclick="refreshDashboard()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 4v6h-6"/>
+        <path d="M1 20v-6h6"/>
+        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div id="kpiPlSection" class="kpi-section"></div>
+  <div id="kpiDhSection" class="kpi-section"></div>
+
+  <!-- 월별 추이 -->
+  <div class="chart-grid chart-row-full" style="margin-bottom:20px;">
+    <div class="chart-card">
+      <h2>내부거래 월별 추이</h2>
+      <div class="chart-sub" id="monthlySubtitle">PL 내부거래(막대, 좌축) · WW-DH 거래(꺾은선, 우축, DH향 매입 포함) — 단위: 억원</div>
+      <div class="chart-wrapper" style="height:300px;"><canvas id="monthlyChart"></canvas></div>
+      <div class="note">* KRW 환산 기준 | PL 내부거래: 매출·비용 / WW-DH: DH향 매출·매입·HS향·배달통향 포함</div>
+    </div>
+  </div>
+
+  <!-- 하단 2분할 -->
+  <div class="chart-grid chart-row-half">
+    <div class="chart-card">
+      <h2>상위 5개 내부거래 계정</h2>
+      <div class="chart-sub">PL + WW-DH 통합 기준, 누적 거래금액 &nbsp;
+        <span style="display:inline-flex;gap:10px;margin-left:4px;">
+          <span style="color:#2d6aad;">■ PL</span>
+          <span style="color:#e97316;">■ WW-DH</span>
+        </span>
+      </div>
+      <div class="chart-wrapper" style="height:280px;"><canvas id="top5Chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>전월 대비 증감률 추이</h2>
+      <div class="chart-sub">직전 월 대비 증감률 (%, PL 내부거래 기준)</div>
+      <div class="chart-wrapper" style="height:280px;"><canvas id="momChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- 종합 분석 -->
+  <div class="analysis-section">
+    <div class="analysis-header">
+      <span class="analysis-icon">📊</span>
+      <h2>종합 분석 코멘트</h2>
+      <span class="analysis-date" id="analysisDate">기준: 2026년 5월 (1~5월 누적)</span>
+    </div>
+    <div class="analysis-grid" id="analysisGrid"></div>
+  </div>
+</main>
+
+<script>
+/* ════════════════════════════════════════════════
+   초기 데이터 (2026년 5월 v.1.1)
+════════════════════════════════════════════════ */
+const INIT_DATA = {
+  filename:'Interco matching file_2026년_5월_v.1.1.csv',
+  period:'2026년 5월', version:'v.1.1',
+  months:['1월','2월','3월','4월','5월'],
+  plTotals:[3674.58,2984.86,3030.47,2888.01,3239.61],
+  dhTotals:[91.68,92.92,90.53,92.97,102.91],
+  top5Names:['배달대행매출','물류대행매출','용역비_배달대행','지급수수료_서버','지급수수료_일반'],
+  top5Values:[14616.9,630.4,457.9,284.9,99.1],
+  top5Section:['PL','PL','PL','WW-DH','WW-DH'],
+  top5Monthly:[
+    [3418.8,2759.3,2793.5,2661.9,2983.5],
+    [126.4,117.9,126.4,121.2,138.5],
+    [106.4,86.4,87.8,83.6,93.8],
+    [56.1,58.9,54.1,50.3,65.6],
+    [19.8,16.3,18.5,23.5,21.0],
+  ],
+  momRates:[-18.8,1.5,-4.7,12.2],
+  momLabels:['2월','3월','4월','5월'],
+};
+
+/* ════════════════════════════════════════════════
+   전역 상태
+════════════════════════════════════════════════ */
+const charts = {};
+let currentFilename = INIT_DATA.filename;
+Chart.defaults.font.family = "'Malgun Gothic','맑은 고딕',sans-serif";
+Chart.defaults.font.size = 12;
+
+/* ════════════════════════════════════════════════
+   IndexedDB
+════════════════════════════════════════════════ */
+const IDB = {
+  NAME:'interco-dash', STORE:'handles',
+  open(){
+    return new Promise((res,rej)=>{
+      const r=indexedDB.open(this.NAME,1);
+      r.onupgradeneeded=e=>e.target.result.createObjectStore(this.STORE);
+      r.onsuccess=e=>res(e.target.result);
+      r.onerror=e=>rej(e.target.error);
+    });
+  },
+  async save(k,v){const db=await this.open();return new Promise((res,rej)=>{const tx=db.transaction(this.STORE,'readwrite');tx.objectStore(this.STORE).put(v,k);tx.oncomplete=res;tx.onerror=e=>rej(e.target.error);});},
+  async load(k){const db=await this.open();return new Promise((res,rej)=>{const r=db.transaction(this.STORE).objectStore(this.STORE).get(k);r.onsuccess=e=>res(e.target.result);r.onerror=e=>rej(e.target.error);});},
+};
+
+/* ════════════════════════════════════════════════
+   인코딩 감지 + CSV 파싱
+════════════════════════════════════════════════ */
+function decodeBuffer(buf){
+  const b=new Uint8Array(buf);
+  if(b[0]===0xEF&&b[1]===0xBB&&b[2]===0xBF) return new TextDecoder('utf-8').decode(buf).slice(1);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}
+  catch{return new TextDecoder('euc-kr').decode(buf);}
+}
+
+function parseCSV(text){
+  const rows=[];
+  for(const line of text.split('\n')){
+    const row=[];let inQ=false,field='';
+    for(let i=0;i<line.length;i++){
+      const c=line[i];
+      if(c==='"'){if(inQ&&line[i+1]==='"'){field+='"';i++;}else inQ=!inQ;}
+      else if(c===','&&!inQ){row.push(field);field='';}
+      else if(c!=='\r') field+=c;
+    }
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/* ════════════════════════════════════════════════
+   데이터 추출
+════════════════════════════════════════════════ */
+function extractData(rows, filename){
+  const sec2=rows.findIndex(r=>r[0]&&r[0].includes('추가')&&r[0].includes('WW-DH'));
+  const hdr=rows[3]||[];
+  const monthCols=[];
+  for(let m=0;m<12;m++){
+    const c=7+m*3;
+    if(c<hdr.length&&/^\d+월$/.test((hdr[c]||'').trim())) monthCols.push(9+m*3);
+  }
+  if(!monthCols.length) throw new Error('월 컬럼을 찾을 수 없습니다.');
+  const numM=monthCols.length;
+
+  const PL=new Set(['매출','비용']);
+  const DH=new Set(['DH향 매출','HS향 매출','배달통향 매출','DH향 매입']);
+  function pa(s){if(!s)return 0;const v=parseFloat((s+'').trim().replace(/"/g,'').replace(/,/g,'').replace(/\s/g,''));return isNaN(v)?0:v;}
+
+  const plAmt=new Array(numM).fill(0), dhAmt=new Array(numM).fill(0);
+  const acctMap={};
+
+  for(let i=0;i<rows.length;i++){
+    if(i===sec2) continue;
+    const row=rows[i]; if(row.length<6) continue;
+    const 구분=(row[1]||'').trim(), 계정명=(row[3]||'').trim();
+    if(!구분||구분==='구분') continue;
+    const inDH=sec2>=0&&i>sec2;
+    if(inDH?!DH.has(구분):!PL.has(구분)) continue;
+    const amts=monthCols.map(c=>Math.abs(pa(row[c])));
+    if(!amts.some(v=>v>0)) continue;
+    const target=inDH?dhAmt:plAmt;
+    amts.forEach((v,j)=>target[j]+=v);
+    const key=`${계정명}||${inDH?'WW-DH':'PL'}`;
+    if(!acctMap[key]) acctMap[key]=new Array(numM).fill(0);
+    amts.forEach((v,j)=>acctMap[key][j]+=v);
+  }
+
+  const top5=Object.entries(acctMap)
+    .map(([k,amts])=>{const[name,sec]=k.split('||');return{name,sec,total:amts.reduce((a,b)=>a+b,0),monthly:amts};})
+    .sort((a,b)=>b.total-a.total).slice(0,5);
+
+  const pm=filename.match(/(\d{4})년[_\s]*(\d{1,2})월/);
+  const period=pm?`${pm[1]}년 ${pm[2]}월`:'기간 미상';
+  const vm=filename.match(/v[\d.]+/i);
+  const version=vm?vm[0]:'';
+
+  const momRates=[], momLabels=[];
+  for(let i=1;i<numM;i++){
+    momRates.push(plAmt[i-1]>0?+((plAmt[i]-plAmt[i-1])/plAmt[i-1]*100).toFixed(1):0);
+    momLabels.push(`${i+1}월`);
+  }
+  const toB=v=>Math.round(v/1e8*100)/100;
+  return{
+    filename, period, version,
+    months:Array.from({length:numM},(_,i)=>`${i+1}월`),
+    plTotals:plAmt.map(toB), dhTotals:dhAmt.map(toB),
+    top5Names:top5.map(t=>t.name), top5Values:top5.map(t=>toB(t.total)),
+    top5Section:top5.map(t=>t.sec), top5Monthly:top5.map(t=>t.monthly.map(toB)),
+    momRates, momLabels,
+  };
+}
+
+/* ════════════════════════════════════════════════
+   차트 빌더
+════════════════════════════════════════════════ */
+function buildMonthlyChart(d){
+  if(charts.monthly) charts.monthly.destroy();
+  const n=d.months.length;
+  const plMax=Math.ceil(Math.max(...d.plTotals)/500)*500+500;
+  const dhMax=Math.ceil(Math.max(...d.dhTotals)/20)*20+20;
+  charts.monthly=new Chart(document.getElementById('monthlyChart'),{
+    type:'bar',
+    data:{labels:d.months,datasets:[
+      {type:'bar',label:'PL 내부거래 (좌축)',data:d.plTotals,yAxisID:'yPL',order:2,
+       backgroundColor:d.months.map((_,i)=>i===n-1?'#2d6aad':'rgba(45,106,173,.45)'),
+       borderColor:d.months.map((_,i)=>i===n-1?'#1e4d8c':'rgba(45,106,173,.7)'),
+       borderWidth:1.5,borderRadius:5},
+      {type:'line',label:'WW-DH 거래 (우축)',data:d.dhTotals,yAxisID:'yDH',order:1,
+       borderColor:'#e97316',backgroundColor:'rgba(233,115,22,.15)',
+       pointBackgroundColor:d.months.map((_,i)=>i===n-1?'#c2410c':'#e97316'),
+       pointRadius:6,pointHoverRadius:8,borderWidth:2.5,tension:0.3,fill:true},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:true,position:'top',align:'end',labels:{boxWidth:14,padding:16,font:{size:12}}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.dataset.label.split(' (')[0]}: ${ctx.parsed.y.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})} 억원`}},
+      },
+      scales:{
+        x:{grid:{display:false},ticks:{font:{size:13,weight:'600'}}},
+        yPL:{type:'linear',position:'left',beginAtZero:true,grid:{color:'#f0f0f0'},min:0,max:plMax,
+          ticks:{callback:v=>v.toLocaleString('ko-KR')+'억',stepSize:500},
+          title:{display:true,text:'PL 내부거래 (억원)',font:{size:11},color:'#2d6aad'}},
+        yDH:{type:'linear',position:'right',beginAtZero:true,grid:{display:false},min:0,max:dhMax,
+          ticks:{callback:v=>v.toFixed(0)+'억'},
+          title:{display:true,text:'WW-DH 거래 (억원)',font:{size:11},color:'#e97316'}},
+      }},
+    plugins:[{id:'mLabels',afterDatasetsDraw(chart){
+      const ctx=chart.ctx;
+      chart.getDatasetMeta(0).data.forEach((bar,i)=>{
+        ctx.save();ctx.fillStyle='#1a1d23';ctx.font='600 11px "Malgun Gothic",sans-serif';ctx.textAlign='center';
+        ctx.fillText(d.plTotals[i].toLocaleString('ko-KR',{maximumFractionDigits:0})+'억',bar.x,bar.y-7);ctx.restore();
+      });
+      chart.getDatasetMeta(1).data.forEach((pt,i)=>{
+        ctx.save();ctx.fillStyle='#c2410c';ctx.font='600 10px "Malgun Gothic",sans-serif';ctx.textAlign='center';
+        ctx.fillText(d.dhTotals[i].toFixed(1)+'억',pt.x,pt.y-11);ctx.restore();
+      });
+    }}],
+  });
+}
+
+function buildTop5Chart(d){
+  if(charts.top5) charts.top5.destroy();
+  const bg=d.top5Section.map(s=>s==='PL'?'rgba(45,106,173,.75)':'rgba(233,115,22,.75)');
+  const bd=d.top5Section.map(s=>s==='PL'?'#1e4d8c':'#c2410c');
+  charts.top5=new Chart(document.getElementById('top5Chart'),{
+    type:'bar',
+    data:{labels:d.top5Names.map((n,i)=>`${n}  [${d.top5Section[i]}]`),
+          datasets:[{label:'누적 거래금액',data:d.top5Values,backgroundColor:bg,borderColor:bd,borderWidth:1.5,borderRadius:4,borderSkipped:false}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},
+        tooltip:{callbacks:{
+          title:ctx=>`${d.top5Names[ctx[0].dataIndex]} [${d.top5Section[ctx[0].dataIndex]}]`,
+          label:ctx=>` ${ctx.parsed.x.toLocaleString('ko-KR',{maximumFractionDigits:1})} 억원`,
+        }}},
+      scales:{
+        x:{grid:{color:'#f0f0f0'},ticks:{callback:v=>v>=1000?(v/1000).toFixed(1)+'조':v+'억'}},
+        y:{grid:{display:false},ticks:{font:{size:11}}},
+      }},
+    plugins:[{id:'t5l',afterDatasetsDraw(chart){
+      const ctx=chart.ctx,meta=chart.getDatasetMeta(0);
+      meta.data.forEach((bar,i)=>{
+        const v=d.top5Values[i],lbl=v>=1000?(v/1000).toFixed(2)+'조':v.toFixed(0)+'억';
+        ctx.save();ctx.fillStyle='#1a1d23';ctx.font='600 11px "Malgun Gothic",sans-serif';ctx.textAlign='left';
+        ctx.fillText(lbl,bar.x+5,bar.y+4);ctx.restore();
+      });
+    }}],
+  });
+}
+
+function buildMomChart(d){
+  if(charts.mom) charts.mom.destroy();
+  Chart.register({id:'zl',beforeDraw(chart){
+    if(chart.canvas.id!=='momChart')return;
+    const{ctx,scales:{y,x}}=chart,z=y.getPixelForValue(0);
+    ctx.save();ctx.beginPath();ctx.strokeStyle='#aaa';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+    ctx.moveTo(x.left,z);ctx.lineTo(x.right,z);ctx.stroke();ctx.restore();
+  }});
+  charts.mom=new Chart(document.getElementById('momChart'),{
+    type:'bar',
+    data:{labels:d.momLabels,datasets:[
+      {type:'bar',label:'증감률 (%)',data:d.momRates,yAxisID:'y',
+       backgroundColor:d.momRates.map(v=>v>=0?'rgba(22,163,74,.55)':'rgba(220,38,38,.55)'),
+       borderColor:d.momRates.map(v=>v>=0?'#16a34a':'#dc2626'),
+       borderWidth:1.5,borderRadius:4},
+      {type:'line',label:'증감률 추세',data:d.momRates,yAxisID:'y',
+       borderColor:'#2d6aad',backgroundColor:'transparent',
+       pointBackgroundColor:'#2d6aad',pointRadius:5,tension:0.3},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{display:true,position:'top',labels:{boxWidth:12,padding:12}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.parsed.y>0?'+':''}${ctx.parsed.y.toFixed(1)}%`}},
+      },
+      scales:{
+        x:{grid:{display:false},ticks:{font:{size:13,weight:'600'}}},
+        y:{grid:{color:'#f0f0f0'},ticks:{callback:v=>(v>0?'+':'')+v+'%'},suggestedMin:-25,suggestedMax:20},
+      }},
+    plugins:[{id:'ml',afterDatasetsDraw(chart){
+      const ctx=chart.ctx,ds=chart.data.datasets[0],meta=chart.getDatasetMeta(0);
+      meta.data.forEach((bar,i)=>{
+        const v=ds.data[i];
+        ctx.save();ctx.fillStyle=v>=0?'#16a34a':'#dc2626';ctx.font='700 12px "Malgun Gothic",sans-serif';ctx.textAlign='center';
+        ctx.fillText((v>0?'+':'')+v.toFixed(1)+'%',bar.x,v>=0?bar.y-7:bar.y+16);ctx.restore();
+      });
+    }}],
+  });
+}
+
+/* ════════════════════════════════════════════════
+   KPI 업데이트
+════════════════════════════════════════════════ */
+function f0(v){return isNaN(v)?'0':Math.round(v).toLocaleString('ko-KR');}
+function f1(v){return isNaN(v)?'0.0':v.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1});}
+function f2(v){return isNaN(v)?'0.00':v.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function pillMom(v){return `<span class="pill ${v>=0?'up':'down'}">${v>=0?'▲ +':'▼ '}${Math.abs(v).toFixed(1)}% 전월比</span>`;}
+
+function updateKPIs(d){
+  const n=d.months.length,last=d.months[n-1],prev=n>=2?d.months[n-2]:'전월';
+  const plCum=d.plTotals.reduce((a,b)=>a+b,0), dhCum=d.dhTotals.reduce((a,b)=>a+b,0);
+  const plMay=d.plTotals[n-1],plApr=n>=2?d.plTotals[n-2]:0;
+  const dhMay=d.dhTotals[n-1],dhApr=n>=2?d.dhTotals[n-2]:0;
+  const plMom=d.momRates.length?d.momRates[d.momRates.length-1]:0;
+  const dhMom=dhApr>0?+((dhMay-dhApr)/dhApr*100).toFixed(1):0;
+  const plDiff=+(plMay-plApr).toFixed(0), dhDiff=+(dhMay-dhApr).toFixed(2);
+
+  document.getElementById('kpiPlSection').innerHTML=`
+    <div class="kpi-section-label" style="color:#2d6aad;">
+      <span class="dot" style="background:#2d6aad;"></span>PL 내부거래
+    </div>
+    <div class="kpi-row">
+      <div class="kpi-card pl-blue">
+        <div class="label">${d.months[0]}~${last} 누적</div>
+        <div class="value">${f0(plCum)}<span class="unit">억원</span></div>
+        <div class="sub">연간 누적 (${d.months[0]}~${last})</div>
+      </div>
+      <div class="kpi-card pl-green">
+        <div class="label">${last} 합계</div>
+        <div class="value">${f0(plMay)}<span class="unit">억원</span></div>
+        <div class="sub">당월 거래 규모</div>
+        ${pillMom(plMom)}
+      </div>
+      <div class="kpi-card pl-amber">
+        <div class="label">전월 대비 증감 (${prev}→${last})</div>
+        <div class="value">${plDiff>=0?'+':''}${f0(plDiff)}<span class="unit">억원</span></div>
+        <div class="sub">${prev} ${f0(plApr)}억원 → ${last} ${f0(plMay)}억원</div>
+        <span class="pill ${plDiff>=0?'up':'down'}">${plDiff>=0?'▲ 증가':'▼ 감소'}</span>
+      </div>
+    </div>`;
+
+  document.getElementById('kpiDhSection').innerHTML=`
+    <div class="kpi-section-label" style="color:#e97316;">
+      <span class="dot" style="background:#e97316;"></span>WW-DH 거래 <span style="font-weight:400;opacity:.7;">(DH향 매입 포함)</span>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi-card dh-orange">
+        <div class="label">${d.months[0]}~${last} 누적</div>
+        <div class="value">${f1(dhCum)}<span class="unit">억원</span></div>
+        <div class="sub">연간 누적 (${d.months[0]}~${last})</div>
+      </div>
+      <div class="kpi-card dh-teal">
+        <div class="label">${last} 합계</div>
+        <div class="value">${f1(dhMay)}<span class="unit">억원</span></div>
+        <div class="sub">당월 거래 규모</div>
+        ${pillMom(dhMom)}
+      </div>
+      <div class="kpi-card dh-orange">
+        <div class="label">전월 대비 증감 (${prev}→${last})</div>
+        <div class="value">${dhDiff>=0?'+':''}${f2(dhDiff)}<span class="unit">억원</span></div>
+        <div class="sub">${prev} ${f1(dhApr)}억원 → ${last} ${f1(dhMay)}억원</div>
+        <span class="pill ${dhDiff>=0?'up':'down'}">${dhDiff>=0?'▲ 증가':'▼ 감소'}</span>
+      </div>
+    </div>`;
+}
+
+/* ════════════════════════════════════════════════
+   분석 업데이트
+════════════════════════════════════════════════ */
+function updateAnalysis(d){
+  const n=d.months.length,last=d.months[n-1];
+  const plCum=d.plTotals.reduce((a,b)=>a+b,0), dhCum=d.dhTotals.reduce((a,b)=>a+b,0);
+  const plMay=d.plTotals[n-1],plApr=n>=2?d.plTotals[n-2]:0;
+  const dhMay=d.dhTotals[n-1],dhApr=n>=2?d.dhTotals[n-2]:0;
+  const plMom=d.momRates.length?d.momRates[d.momRates.length-1]:0;
+  const dhMom=dhApr>0?+((dhMay-dhApr)/dhApr*100).toFixed(1):0;
+
+  const plTi=d.top5Section.findIndex(s=>s==='PL');
+  const plTn=plTi>=0?d.top5Names[plTi]:'(없음)', plTv=plTi>=0?d.top5Values[plTi]:0;
+  const plTp=plCum>0?(plTv/plCum*100).toFixed(1):'0';
+
+  const dhTi=d.top5Section.findIndex(s=>s==='WW-DH');
+  const dhTn=dhTi>=0?d.top5Names[dhTi]:'(없음)', dhTv=dhTi>=0?d.top5Values[dhTi]:0;
+  const dhTp=dhCum>0?(dhTv/dhCum*100).toFixed(1):'0';
+  const dhAvg=(dhCum/n).toFixed(1);
+  const dhMaxV=Math.max(...d.dhTotals), dhMaxM=d.months[d.dhTotals.indexOf(dhMaxV)];
+
+  const minMom=d.momRates.length?Math.min(...d.momRates):0;
+  const minMomM=d.momRates.length?d.momLabels[d.momRates.indexOf(minMom)]:'';
+  const fs=v=>(v>=0?'+':'')+v.toFixed(1);
+
+  document.getElementById('analysisDate').textContent=`기준: ${d.period} (${d.months[0]}~${last} 누적)`;
+  document.getElementById('analysisGrid').innerHTML=`
+    <div class="analysis-card highlight">
+      <div class="ac-label">전체 내부거래 현황</div>
+      <p>${d.months[0]}~${last} 누적 내부거래 총액은 <strong>${f0(+(plCum+dhCum).toFixed(0))}억원</strong>(PL ${f0(+plCum.toFixed(0))}억 + WW-DH ${f1(+dhCum.toFixed(1))}억)입니다. ${last} 월간 거래는 <strong>${f0(+(plMay+dhMay).toFixed(0))}억원</strong>으로 전월 대비 <strong>${fs(plMom)}% ${plMom>=0?'증가':'감소'}</strong>하였습니다.</p>
+    </div>
+    <div class="analysis-card">
+      <div class="ac-label">PL 내부거래 — ${plTn} 집중도</div>
+      <p>PL 내부거래의 <strong>${plTp}%</strong>가 ${plTn}(누적 ${f0(+plTv.toFixed(0))}억원)에 집중되어 있습니다. ${last} ${plTn}은 전월 대비 <strong>${fs(plMom)}%</strong> ${plMom>=0?'증가':'감소'}하였습니다.</p>
+    </div>
+    <div class="analysis-card">
+      <div class="ac-label">WW-DH 거래 — 월별 현황</div>
+      <p>WW-DH 거래는 월평균 <strong>${dhAvg}억원</strong> 수준이며, ${dhMaxM}에 <strong>${dhMaxV.toFixed(1)}억원</strong>으로 최고치를 기록하였습니다. ${dhTn}이 누적 ${f0(+dhTv.toFixed(0))}억원으로 WW-DH의 <strong>${dhTp}%</strong>를 차지합니다.</p>
+    </div>
+    <div class="analysis-card">
+      <div class="ac-label">전월 대비 증감률 패턴</div>
+      <p>${minMomM?`${minMomM} <strong>${fs(minMom)}%</strong> 하락 이후 `:''}${last}에 <strong>${fs(plMom)}%</strong>로 ${plMom>=0?'반등하였습니다':'추가 하락하였습니다'}. PL·WW-DH 모두 ${last} ${plMom>=0?'상승 전환으로 거래량 회복세가 확인됩니다':'하락 전환으로 추이 모니터링이 필요합니다'}.</p>
+    </div>
+    <div class="analysis-card action">
+      <div class="ac-label">🔍 주요 검토 사항</div>
+      <ul>
+        <li>${dhTn}(WW-DH) ${dhMaxM} <strong>${dhMaxV.toFixed(1)}억원</strong> 최고치 — 하반기 비용 예산 점검 필요</li>
+        <li>${plTn} 집중도(${plTp}%) — 계약 단가·물량 변동 여부 정기 점검 유지</li>
+        <li>이자수익_관계사(HS향) 월별 편차 확인 — 이자율·대여 원금 변동 여부 검토</li>
+        <li>내부거래 계정 매칭 현황 — 미매칭 건 월별 정기 점검 및 조기 해소 권고</li>
+      </ul>
+    </div>`;
+}
+
+/* ════════════════════════════════════════════════
+   헤더 업데이트
+════════════════════════════════════════════════ */
+function updateHeader(d){
+  document.getElementById('headerBadge').textContent=`기준일: ${d.period} ${d.version}`;
+  document.getElementById('headerMeta').textContent=`Interco Matching File · ${d.period} 기준 (PL 내부거래 + WW-DH 거래)`;
+}
+
+/* ════════════════════════════════════════════════
+   전체 대시보드 적용
+════════════════════════════════════════════════ */
+function applyData(d){
+  buildMonthlyChart(d); buildTop5Chart(d); buildMomChart(d);
+  updateKPIs(d); updateAnalysis(d); updateHeader(d);
+  currentFilename=d.filename;
+}
+
+/* ════════════════════════════════════════════════
+   상태 메시지
+════════════════════════════════════════════════ */
+let statusTimer=null;
+function showStatus(msg,type='ok'){
+  const el=document.getElementById('refreshStatus');
+  el.textContent=msg; el.className='refresh-status '+type;
+  clearTimeout(statusTimer);
+  if(type==='ok') statusTimer=setTimeout(()=>{el.textContent='';el.className='refresh-status';},4000);
+}
+
+/* ════════════════════════════════════════════════
+   파일 정렬 (기간·버전 최신 우선)
+════════════════════════════════════════════════ */
+function fileScore(name){
+  const ym=name.match(/(\d{4})년[_\s]*(\d{1,2})월/);
+  const v=name.match(/v([\d.]+)/i);
+  const period=ym?parseInt(ym[1])*100+parseInt(ym[2]):0;
+  const ver=v?parseFloat(v[1]):0;
+  return{period,ver};
+}
+
+/* ════════════════════════════════════════════════
+   새로고침
+════════════════════════════════════════════════ */
+async function refreshDashboard(){
+  if(!('showDirectoryPicker' in window)){
+    alert('이 기능은 Chrome 또는 Edge 브라우저에서만 지원됩니다.');
+    return;
+  }
+  const btn=document.getElementById('refreshBtn');
+  btn.classList.add('spinning'); btn.disabled=true;
+  showStatus('폴더 스캔 중…','loading');
+  try{
+    let dh=await IDB.load('dirHandle');
+    if(dh){
+      let p=await dh.queryPermission({mode:'read'});
+      if(p!=='granted') p=await dh.requestPermission({mode:'read'});
+      if(p!=='granted') dh=null;
+    }
+    if(!dh){
+      dh=await window.showDirectoryPicker({mode:'read'});
+      await IDB.save('dirHandle',dh);
+    }
+    const files=[];
+    for await(const entry of dh.values()){
+      if(entry.kind==='file'&&entry.name.toLowerCase().endsWith('.csv')){
+        const file=await entry.getFile();
+        files.push({name:entry.name,file});
+      }
+    }
+    if(!files.length){showStatus('CSV 파일 없음','warn');return;}
+
+    files.sort((a,b)=>{
+      const as=fileScore(a.name),bs=fileScore(b.name);
+      if(bs.period!==as.period) return bs.period-as.period;
+      return bs.ver-as.ver;
+    });
+    const latest=files[0];
+
+    if(latest.name===currentFilename){
+      showStatus(`이미 최신 파일입니다 (${latest.name})`,'ok');
+      return;
+    }
+    showStatus(`${latest.name} 읽는 중…`,'loading');
+    const buf=await latest.file.arrayBuffer();
+    const text=decodeBuffer(buf);
+    const rows=parseCSV(text);
+    const data=extractData(rows,latest.name);
+    applyData(data);
+    showStatus(`✓ ${data.period} ${data.version} 업데이트 완료`,'ok');
+  }catch(e){
+    if(e.name==='AbortError') showStatus('취소됨','warn');
+    else{showStatus('오류: '+e.message,'error');console.error(e);}
+  }finally{
+    btn.classList.remove('spinning');btn.disabled=false;
+  }
+}
+
+/* ════════════════════════════════════════════════
+   초기 렌더링
+════════════════════════════════════════════════ */
+applyData(INIT_DATA);
+</script>
+</body>
+</html>
